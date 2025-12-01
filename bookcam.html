@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>מדף ספרים חכם</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' },
+                    },
+                    boxShadow: {
+                        'glass': '0 8px 32px 0 rgba(31, 38, 135, 0.07)',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        body { 
+            font-family: 'Rubik', sans-serif; 
+            background: #f0f2f5;
+            -webkit-tap-highlight-color: transparent; 
+            overscroll-behavior-y: none;
+        }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .fade-in { animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .slide-up { animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .book-gradient-1 { background: linear-gradient(135deg, #FF9A9E 0%, #FECFEF 100%); }
+        .book-gradient-2 { background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%); }
+        .book-gradient-3 { background: linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%); }
+        .book-gradient-4 { background: linear-gradient(135deg, #fccb90 0%, #d57eeb 100%); }
+        .book-gradient-5 { background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        const { useState, useEffect, useRef, useMemo } = React;
+        const { createRoot } = ReactDOM;
+        
+        // --- FIREBASE IMPORTS ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, where, onSnapshot, deleteDoc, doc, updateDoc, serverTimestamp, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // --- FIREBASE CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyBLvbj3TLoPlOHiA83hNcysjA4xb79-aZY",
+            authDomain: "project-999465369923813802.firebaseapp.com",
+            projectId: "project-999465369923813802",
+            storageBucket: "project-999465369923813802.firebasestorage.app",
+            messagingSenderId: "1062968933722",
+            appId: "1:1062968933722:web:f4b68664dbd68c4eeb0763",
+            measurementId: "G-K8NDHYQXRR"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // --- ICONS ---
+        const Icon = ({ p, d, s=24, c="" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={c} {...p}>
+                {d}
+            </svg>
+        );
+        const Icons = {
+            Camera: (p) => <Icon p={p} d={<><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></>} />,
+            Book: (p) => <Icon p={p} d={<><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></>} />,
+            Sparkles: (p) => <Icon p={p} d={<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>} />,
+            Trash: (p) => <Icon p={p} d={<><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></>} />,
+            Check: (p) => <Icon p={p} d={<polyline points="20 6 9 17 4 12"/>} />,
+            Loader: (p) => <Icon p={p} c={`animate-spin ${p.className||''}`} d={<path d="M21 12a9 9 0 1 1-6.219-8.56"/>} />,
+            Video: (p) => <Icon p={p} d={<><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></>} />,
+            LogOut: (p) => <Icon p={p} d={<><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></>} />,
+            Search: (p) => <Icon p={p} d={<><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></>} />,
+            Palette: (p) => <Icon p={p} d={<path d="M12 2.69l5.74 5.74c.98.98.98 2.58 0 3.56l-3.3 3.3c-.98.98-2.58.98-3.56 0L5.2 9.58c-.98-.98-.98-2.58 0-3.56L10.94 0c.98 0 1.57.57 1.06 2.69zM1 17h22v2H1z"/>} />,
+            Plus: (p) => <Icon p={p} d={<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>} />,
+            Wand: (p) => <Icon p={p} d={<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72zM14 7l3 3M5 6v4M19 14v4M10 2v2M7 8H3M21 16h-4"/>} />,
+            Share: (p) => <Icon p={p} d={<><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></>} />,
+            Download: (p) => <Icon p={p} d={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>} />,
+            ListText: (p) => <Icon p={p} d={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></>} />,
+            Copy: (p) => <Icon p={p} d={<><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>} />
+        };
+
+        const READING_STATUSES = [
+            { key: 'All', label: 'הכל', color: 'bg-white/50 text-gray-600 border-gray-200' },
+            { key: 'Reading', label: 'קורא כעת', color: 'bg-blue-100 text-blue-700 border-blue-200' },
+            { key: 'Read', label: 'נקרא', color: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+            { key: 'Wishlist', label: 'משאלות', color: 'bg-rose-100 text-rose-700 border-rose-200' },
+        ];
+
+        // --- UTILS ---
+        
+        const getLevenshteinDistance = (a, b) => {
+            const matrix = [];
+            for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+            for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    const cost = b.charAt(i - 1) === a.charAt(j - 1) ? 0 : 1;
+                    matrix[i][j] = Math.min(matrix[i - 1][j] + 1, matrix[i][j - 1] + 1, matrix[i - 1][j - 1] + cost);
+                }
+            }
+            return matrix[b.length][a.length];
+        };
+
+        // --- COMPONENTS ---
+
+        const BookCover = ({ title }) => {
+            const gradients = ['book-gradient-1', 'book-gradient-2', 'book-gradient-3', 'book-gradient-4', 'book-gradient-5'];
+            const hash = title.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+            const gradientClass = gradients[hash % gradients.length];
+            return (
+                <div className={`w-full h-full ${gradientClass} flex items-center justify-center p-2 text-center relative overflow-hidden group`}>
+                    <div className="absolute inset-0 bg-black/10 mix-blend-overlay"></div>
+                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-white/20"></div>
+                    <span className="font-bold text-white text-shadow-sm leading-tight line-clamp-3 z-10 opacity-90 drop-shadow-md text-sm">{title}</span>
+                </div>
+            );
+        };
+
+        const NavButton = ({ active, onClick, icon: Icon, label, isPremium }) => (
+            <button 
+                onClick={onClick} 
+                className={`relative flex flex-col items-center justify-center transition-all duration-300 ${isPremium ? 'w-16 h-16' : 'w-full p-2'}`}
+            >
+                {isPremium ? (
+                    <>
+                        <div className={`absolute inset-0 bg-blue-500/20 rounded-full blur-xl transition-opacity duration-300 ${active ? 'opacity-100' : 'opacity-0'}`}></div>
+                        <div className={`relative z-10 p-3 rounded-2xl transition-all duration-300 ${active ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg -translate-y-4 scale-110' : 'bg-white text-gray-400'}`}>
+                            <Icon s={24} strokeWidth={active ? 2.5 : 2}/>
+                        </div>
+                        <span className={`absolute -bottom-6 text-[10px] font-bold transition-all duration-300 ${active ? 'text-blue-600 opacity-100' : 'opacity-0 translate-y-2'}`}>{label}</span>
+                    </>
+                ) : (
+                    <>
+                        <Icon s={24} className={`${active ? 'text-blue-600' : 'text-gray-400'}`} strokeWidth={active ? 2.5 : 2}/>
+                        <span className={`text-[10px] font-bold mt-1 ${active ? 'text-blue-600' : 'text-gray-400'}`}>{label}</span>
+                    </>
+                )}
+            </button>
+        );
+
+        const LoadingOverlay = ({ text }) => (
+            <div className="fixed inset-0 bg-white/60 backdrop-blur-md z-[100] flex flex-col items-center justify-center animate-fade-in">
+                <div className="bg-white p-6 rounded-3xl shadow-2xl flex flex-col items-center border border-white/50">
+                    <div className="w-12 h-12 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin mb-4"></div>
+                    <p className="font-bold text-gray-800">{text}</p>
+                </div>
+            </div>
+        );
+
+        const AuthScreen = ({ onLogin }) => {
+            const [isRegister, setIsRegister] = useState(false);
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [error, setError] = useState('');
+            const [loading, setLoading] = useState(false);
+
+            const handleAuth = async (e) => {
+                e.preventDefault();
+                setError('');
+                setLoading(true);
+                try {
+                    if (isRegister) await createUserWithEmailAndPassword(auth, email, password);
+                    else await signInWithEmailAndPassword(auth, email, password);
+                } catch (err) {
+                    setError("שגיאה בהתחברות. בדוק את הפרטים.");
+                } finally { setLoading(false); }
+            };
+
+            return (
+                <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
+                    <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-sm">
+                        <div className="text-center mb-8">
+                            <div className="bg-blue-600 text-white w-16 h-16 rounded-xl flex items-center justify-center mx-auto mb-4">
+                                <Icons.Book s={32} />
+                            </div>
+                            <h1 className="text-2xl font-bold text-gray-900">מדף ספרים חכם</h1>
+                        </div>
+                        <form onSubmit={handleAuth} className="space-y-4">
+                            <input type="email" value={email} onChange={e => setEmail(e.target.value)} className="w-full p-3 border rounded-xl" placeholder="אימייל" required disabled={loading} />
+                            <input type="password" value={password} onChange={e => setPassword(e.target.value)} className="w-full p-3 border rounded-xl" placeholder="סיסמה" required disabled={loading} />
+                            {error && <div className="text-red-500 text-xs">{error}</div>}
+                            <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700 transition">
+                                {loading ? <Icons.Loader /> : (isRegister ? 'הרשמה' : 'כניסה')}
+                            </button>
+                        </form>
+                        <button onClick={() => setIsRegister(!isRegister)} className="w-full mt-4 text-sm text-blue-600">
+                            {isRegister ? 'התחבר לחשבון קיים' : 'צור חשבון חדש'}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const SmartBookshelf = ({ user }) => {
+            const [activeTab, setActiveTab] = useState('library');
+            const [library, setLibrary] = useState([]);
+            const [loading, setLoading] = useState(false);
+            const [loadingText, setLoadingText] = useState('');
+            const [error, setError] = useState(null);
+            
+            // UI State
+            const [isPremium, setIsPremium] = useState(true);
+            const [sharedLibrary, setSharedLibrary] = useState([]); // Books found via share link
+            const [showImportExport, setShowImportExport] = useState(false);
+            const [importText, setImportText] = useState('');
+
+            // Scan
+            const [pendingItems, setPendingItems] = useState([]);
+            const [detectedBooks, setDetectedBooks] = useState([]);
+            const [selectedBooks, setSelectedBooks] = useState({});
+            const fileInputRef = useRef(null);
+
+            // Library
+            const [searchQuery, setSearchQuery] = useState('');
+            const [activeFilterStatus, setActiveFilterStatus] = useState('All');
+            const [isFuzzySearch, setIsFuzzySearch] = useState(false);
+            
+            // Recs
+            const [recommendations, setRecommendations] = useState([]);
+            const [insights, setInsights] = useState('');
+            const [userPreference, setUserPreference] = useState('');
+
+            // --- IMPORT LOGIC (SHARE LINK) ---
+            useEffect(() => {
+                const checkShareLink = async () => {
+                    const params = new URLSearchParams(window.location.search);
+                    const sharedUid = params.get('share');
+                    
+                    if (sharedUid && sharedUid !== user.uid) {
+                        setLoading(true);
+                        setLoadingText('טוען ספרייה משותפת...');
+                        try {
+                            // Note: This requires Firestore rules to allow reading if uid matches query
+                            const q = query(collection(db, "books"), where("uid", "==", sharedUid));
+                            const snapshot = await getDocs(q);
+                            const books = snapshot.docs.map(doc => ({ ...doc.data(), originalId: doc.id }));
+                            
+                            if (books.length > 0) {
+                                setSharedLibrary(books);
+                                // Clean URL
+                                window.history.replaceState({}, document.title, window.location.pathname);
+                            } else {
+                                setError("הספרייה המשותפת ריקה או לא קיימת");
+                            }
+                        } catch (e) {
+                            console.error("Error fetching shared:", e);
+                            setError("לא ניתן לטעון את הספרייה המשותפת (שגיאת הרשאה)");
+                        } finally {
+                            setLoading(false);
+                        }
+                    }
+                };
+                checkShareLink();
+            }, [user]);
+
+            // --- UTILS ---
+            const extractFramesFromVideo = (videoFile) => {
+                return new Promise((resolve, reject) => {
+                    const video = document.createElement('video');
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const frames = [];
+                    video.preload = 'metadata';
+                    video.muted = true;
+                    video.playsInline = true;
+                    const url = URL.createObjectURL(videoFile);
+                    video.src = url;
+                    video.onloadedmetadata = async () => {
+                        canvas.width = video.videoWidth;
+                        canvas.height = video.videoHeight;
+                        const duration = video.duration;
+                        const timePoints = [0.1, duration * 0.25, duration * 0.5, duration * 0.75, duration - 0.1];
+                        try {
+                            for (const time of timePoints) {
+                                if (time > duration) break;
+                                video.currentTime = time;
+                                await new Promise(r => {
+                                    const seekHandler = () => { video.removeEventListener('seeked', seekHandler); r(); };
+                                    video.addEventListener('seeked', seekHandler);
+                                });
+                                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                                frames.push(canvas.toDataURL('image/jpeg', 0.8));
+                            }
+                            URL.revokeObjectURL(url);
+                            resolve(frames);
+                        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+                    };
+                    video.onerror = () => { URL.revokeObjectURL(url); reject("Video Error"); };
+                });
+            };
+
+            const handleShare = () => {
+                const url = `${window.location.origin}${window.location.pathname}?share=${user.uid}`;
+                navigator.clipboard.writeText(url);
+                alert("הקישור הועתק ללוח! שלח אותו לחבר.");
+            };
+
+            const importSharedLibrary = async () => {
+                setLoading(true);
+                setLoadingText(`מייבא ${sharedLibrary.length} ספרים...`);
+                try {
+                    let addedCount = 0;
+                    for (const book of sharedLibrary) {
+                        // Check duplicate locally to avoid spamming DB
+                        const exists = library.some(b => b.title.trim().toLowerCase() === book.title.trim().toLowerCase());
+                        if (!exists) {
+                            await addDoc(collection(db, "books"), {
+                                title: book.title,
+                                author: book.author,
+                                status: 'Read', // Default to Read when importing
+                                tags: book.tags || [],
+                                uid: user.uid,
+                                createdAt: serverTimestamp()
+                            });
+                            addedCount++;
+                        }
+                    }
+                    setSharedLibrary([]);
+                    setError(null); // Clear errors
+                    alert(`הספרייה יובאה בהצלחה! ${addedCount} ספרים חדשים נוספו.`);
+                } catch (e) {
+                    setError("שגיאה ביבוא הספרים");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            // Text List Import/Export
+            const copyLibraryAsText = () => {
+                const text = library.map(b => `${b.title} - ${b.author}`).join('\n');
+                navigator.clipboard.writeText(text);
+                alert("רשימת הספרים הועתקה ללוח!");
+            };
+
+            const handleTextImport = async () => {
+                if (!importText.trim()) return;
+                setLoading(true);
+                setLoadingText('מייבא מספרים מטקסט...');
+                
+                const lines = importText.split('\n').filter(l => l.trim());
+                let addedCount = 0;
+
+                try {
+                    for (const line of lines) {
+                        // Try to split title and author. Heuristics: "Title - Author", "Title by Author"
+                        let title = line.trim();
+                        let author = "לא ידוע";
+                        
+                        if (line.includes(" - ")) {
+                            [title, author] = line.split(" - ");
+                        } else if (line.includes(" מאת ")) {
+                            [title, author] = line.split(" מאת ");
+                        }
+
+                        // Duplicate check
+                        const exists = library.some(b => b.title.trim().toLowerCase() === title.trim().toLowerCase());
+                        if (!exists) {
+                            await addDoc(collection(db, "books"), {
+                                title: title.trim(),
+                                author: author.trim(),
+                                status: 'Read',
+                                tags: [],
+                                uid: user.uid,
+                                createdAt: serverTimestamp()
+                            });
+                            addedCount++;
+                        }
+                    }
+                    alert(`נוספו ${addedCount} ספרים חדשים!`);
+                    setImportText('');
+                    setShowImportExport(false);
+                } catch(e) {
+                    setError("שגיאה בייבוא");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            // --- FIRESTORE ---
+            useEffect(() => {
+                if (!user) return;
+                const q = query(collection(db, "books"), where("uid", "==", user.uid));
+                return onSnapshot(q, (snapshot) => {
+                    setLibrary(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+                }, (err) => setError("שגיאת סנכרון"));
+            }, [user]);
+
+            const addBook = async (data) => {
+                try { await addDoc(collection(db, "books"), { ...data, uid: user.uid, createdAt: serverTimestamp() }); } 
+                catch (e) { console.error(e); }
+            };
+
+            const removeBook = async (id) => {
+                try { await deleteDoc(doc(db, "books", id)); } catch (e) { console.error(e); }
+            };
+
+            const updateStatus = async (id, status) => {
+                try { await updateDoc(doc(db, "books", id), { status }); } catch (e) { console.error(e); }
+            };
+
+            // --- AI ---
+            const callAI = async (payload) => {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 40000);
+                try {
+                    const res = await fetch(`https://black-block-2b95.mytgpt.workers.dev/`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+                    if (!res.ok) throw new Error("Network Error");
+                    const data = await res.json();
+                    return JSON.parse(data.candidates[0].content.parts[0].text);
+                } catch (e) { throw e; }
+            };
+
+            const handleUpload = async (e) => {
+                const files = Array.from(e.target.files);
+                if (!files.length) return;
+                setLoading(true);
+                setDetectedBooks([]);
+                const newItems = [];
+                try {
+                    for (let i = 0; i < files.length; i++) {
+                        setLoadingText(`קורא ${i+1}/${files.length}`);
+                        const file = files[i];
+                        const id = Date.now() + Math.random();
+                        if (file.type.startsWith('image/')) {
+                            const reader = new FileReader();
+                            reader.readAsDataURL(file);
+                            await new Promise(r => reader.onload = r);
+                            newItems.push({ id, type: 'image', preview: reader.result, data: [reader.result] });
+                        } else if (file.type.startsWith('video/')) {
+                            setLoadingText('מחלץ פריימים...');
+                            const frames = await extractFramesFromVideo(file);
+                            if(frames.length) newItems.push({ id, type: 'video', preview: frames[0], data: frames });
+                        }
+                    }
+                    setPendingItems(prev => [...prev, ...newItems]);
+                } catch (err) { setError("שגיאה בטעינת הקובץ"); }
+                finally { setLoading(false); }
+            };
+
+            const startScan = async () => {
+                if (!pendingItems.length) return;
+                setLoading(true);
+                setError(null);
+                const results = [];
+                try {
+                    const images = pendingItems.flatMap(i => i.data);
+                    for (let i = 0; i < images.length; i++) {
+                        setLoadingText(`סורק ${i+1}/${images.length}...`);
+                        try {
+                            const prompt = `Analyze titles. REAL BOOKS ONLY. Return JSON: {"books":[{"title":"...","author":"...","confidence":0.95}]}`;
+                            const json = await callAI({ contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/jpeg", data: images[i].split(',')[1] } }] }], generationConfig: { responseMimeType: "application/json" } });
+                            if (json.books) results.push(...json.books);
+                        } catch(e) { console.error(e); }
+                    }
+                    
+                    const unique = [];
+                    const seen = new Set();
+                    results.forEach(b => {
+                        const key = b.title + b.author;
+                        if (!seen.has(key)) { seen.add(key); unique.push(b); }
+                    });
+                    
+                    if (!unique.length) setError("לא זוהו ספרים");
+                    else {
+                        setDetectedBooks(unique);
+                        const sel = {};
+                        unique.forEach((_, i) => sel[i] = true);
+                        setSelectedBooks(sel);
+                        setPendingItems([]);
+                    }
+                } catch (e) { setError("הסריקה נכשלה"); }
+                finally { setLoading(false); }
+            };
+
+            const saveSelected = async () => {
+                setLoading(true);
+                setLoadingText('שומר ובודק כפילויות...');
+                try {
+                    const toSave = detectedBooks.filter((_, i) => selectedBooks[i]);
+                    let added = 0;
+                    for (const b of toSave) {
+                        if (!library.some(libB => libB.title.trim().toLowerCase() === b.title.trim().toLowerCase())) {
+                            await addBook({ title: b.title, author: b.author || "לא ידוע", status: 'Read', tags: [] });
+                            added++;
+                        }
+                    }
+                    if (added < toSave.length) {
+                        setError(`נוספו ${added} ספרים. ${toSave.length - added} ספרים דולגו כי כבר קיימים.`);
+                    }
+                    setDetectedBooks([]);
+                    setActiveTab('library');
+                } catch(e) { setError("שגיאה בשמירה"); }
+                finally { setLoading(false); }
+            };
+
+            const getRecs = async () => {
+                setLoading(true);
+                setLoadingText('מתייעץ עם מומחה...');
+                try {
+                    const prompt = `Library: ${library.map(b=>b.title).join(",")}. Note: ${userPreference}. Recommend 5 REAL Hebrew books sold in Israel. Return JSON: {"recommendations":[{"title":"...","author":"...","reason":"..."}],"insights":"..."}`;
+                    const json = await callAI({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } });
+                    setRecommendations(json.recommendations);
+                    setInsights(json.insights);
+                } catch(e) { setError("שגיאה בקבלת המלצות"); }
+                finally { setLoading(false); }
+            };
+
+            // --- RENDER HELPERS ---
+            const containerClass = isPremium 
+                ? "bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50" 
+                : "bg-gray-50";
+            
+            const navbarClass = isPremium
+                ? "glass sticky top-0 z-30 px-6 py-4 flex justify-between items-center shadow-sm"
+                : "bg-white sticky top-0 z-30 px-4 py-3 flex justify-between items-center shadow-sm border-b";
+
+            const bottomNavClass = isPremium
+                ? "fixed bottom-6 left-6 right-6 h-20 glass rounded-3xl shadow-glass flex justify-around items-center px-2 z-50"
+                : "fixed bottom-0 left-0 right-0 h-16 bg-white border-t flex justify-around items-center z-50";
+
+            // --- RENDER ---
+            return (
+                <div className={`${containerClass} h-[100dvh] flex flex-col font-sans overflow-hidden`} dir="rtl">
+                    {loading && <LoadingOverlay text={loadingText} />}
+                    {error && (
+                        <div className="fixed top-24 left-4 right-4 bg-white/90 backdrop-blur border-r-4 border-red-500 p-4 rounded-2xl shadow-xl z-[70] flex justify-between items-center animate-fade-in">
+                            <div className="text-red-600 font-bold text-sm">{error}</div>
+                            <button onClick={() => setError(null)} className="p-2"><Icons.Check s={18}/></button>
+                        </div>
+                    )}
+
+                    {/* TEXT IMPORT/EXPORT MODAL */}
+                    {showImportExport && (
+                        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
+                            <div className="bg-white rounded-3xl p-6 shadow-2xl max-w-sm w-full flex flex-col max-h-[80vh]">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="text-xl font-bold text-gray-900">ניהול רשימות</h3>
+                                    <button onClick={() => setShowImportExport(false)} className="p-2 bg-gray-100 rounded-full"><Icons.LogOut s={16} className="rotate-180"/></button>
+                                </div>
+                                
+                                <div className="space-y-4 flex-1 overflow-y-auto">
+                                    <div className="bg-indigo-50 p-4 rounded-xl">
+                                        <h4 className="font-bold text-indigo-900 mb-2 flex gap-2 items-center"><Icons.Copy s={16}/> העתק ספרייה</h4>
+                                        <p className="text-xs text-indigo-700 mb-3">העתק את כל שמות הספרים לרשימת טקסט.</p>
+                                        <button onClick={copyLibraryAsText} className="w-full bg-indigo-600 text-white py-2 rounded-lg text-sm font-bold shadow hover:bg-indigo-700">העתק ללוח</button>
+                                    </div>
+
+                                    <div className="bg-gray-50 p-4 rounded-xl">
+                                        <h4 className="font-bold text-gray-900 mb-2 flex gap-2 items-center"><Icons.ListText s={16}/> הוסף רשימה</h4>
+                                        <p className="text-xs text-gray-500 mb-2">הדבק רשימת ספרים (כל ספר בשורה נפרדת). אפשר להוסיף שם מחבר אחרי מקף (" - ").</p>
+                                        <textarea 
+                                            value={importText}
+                                            onChange={(e) => setImportText(e.target.value)}
+                                            className="w-full p-2 text-sm border rounded-lg h-32 mb-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+                                            placeholder={`הארי פוטר - ג'יי קיי רולינג\nשר הטבעות\nחולית`}
+                                        />
+                                        <button onClick={handleTextImport} className="w-full bg-green-600 text-white py-2 rounded-lg text-sm font-bold shadow hover:bg-green-700">הוסף לספרייה</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* SHARED LIBRARY IMPORT MODAL */}
+                    {sharedLibrary.length > 0 && (
+                        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
+                            <div className="bg-white rounded-3xl p-6 shadow-2xl max-w-sm w-full text-center">
+                                <div className="bg-indigo-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-indigo-600">
+                                    <Icons.Book s={32} />
+                                </div>
+                                <h3 className="text-xl font-bold text-gray-900 mb-2">נמצאה ספרייה משותפת!</h3>
+                                <p className="text-gray-500 mb-6">מצאנו {sharedLibrary.length} ספרים בקישור. האם להעתיק אותם לספרייה שלך?</p>
+                                <div className="flex gap-3">
+                                    <button onClick={() => setSharedLibrary([])} className="flex-1 py-3 text-gray-500 font-bold hover:bg-gray-100 rounded-xl transition">לא תודה</button>
+                                    <button onClick={importSharedLibrary} className="flex-1 py-3 bg-indigo-600 text-white font-bold rounded-xl shadow-lg hover:bg-indigo-700 transition flex items-center justify-center gap-2">
+                                        <Icons.Download s={18}/> העתק הכל
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TOP BAR */}
+                    <div className={navbarClass}>
+                        <div className="flex items-center gap-3">
+                            <div className={`${isPremium ? 'bg-gradient-to-tr from-blue-600 to-indigo-500' : 'bg-blue-600'} text-white p-2 rounded-xl shadow-md`}>
+                                <Icons.Book s={20} />
+                            </div>
+                            <div>
+                                <h1 className="font-bold text-gray-800 leading-tight">הספרייה שלי</h1>
+                                <p className="text-[10px] text-gray-500 font-medium">מחובר: {user.email.split('@')[0]}</p>
+                            </div>
+                        </div>
+                        <div className="flex gap-2">
+                            {/* TEXT LIST BUTTON */}
+                            <button onClick={() => setShowImportExport(true)} className="p-2 bg-indigo-50 text-indigo-600 rounded-full hover:bg-indigo-100 transition-colors" title="ניהול רשימות טקסט">
+                                <Icons.ListText s={18} />
+                            </button>
+                            {/* SHARE BUTTON */}
+                            <button onClick={handleShare} className="p-2 bg-blue-50 text-blue-600 rounded-full hover:bg-blue-100 transition-colors" title="שתף ספרייה">
+                                <Icons.Share s={18} />
+                            </button>
+                            {/* DESIGN TOGGLE */}
+                            <button onClick={() => setIsPremium(!isPremium)} className="p-2 bg-gray-100 rounded-full hover:bg-gray-200 transition-colors" title="החלף עיצוב">
+                                <Icons.Palette s={18} />
+                            </button>
+                            <button onClick={() => !loading && signOut(auth)} className="p-2 bg-gray-100 rounded-full hover:bg-red-50 hover:text-red-500 transition-colors">
+                                <Icons.LogOut s={18} />
+                            </button>
+                        </div>
+                    </div>
+
+                    <main className={`flex-1 overflow-y-auto p-4 ${isPremium ? 'pb-32' : 'pb-20'} relative scroll-smooth no-scrollbar`}>
+                        
+                        {/* 1. SCAN SCREEN */}
+                        {activeTab === 'scan' && (
+                            <div className="h-full flex flex-col animate-fade-in">
+                                {!pendingItems.length && !detectedBooks.length && (
+                                    <div className="flex-1 flex flex-col items-center justify-center p-4">
+                                        <div 
+                                            onClick={() => !loading && fileInputRef.current.click()} 
+                                            className={`w-full max-w-sm aspect-square border-2 border-dashed border-indigo-200 rounded-3xl flex flex-col items-center justify-center ${isPremium ? 'bg-white/50' : 'bg-white'} hover:bg-white transition-all cursor-pointer group`}
+                                        >
+                                            <div className="bg-indigo-50 p-6 rounded-full mb-4 group-hover:scale-110 transition-transform duration-300">
+                                                <Icons.Camera s={40} className="text-indigo-500"/>
+                                            </div>
+                                            <h3 className="text-lg font-bold text-indigo-900">סריקה חדשה</h3>
+                                            <p className="text-sm text-gray-400 mt-1">תמונות או וידאו</p>
+                                        </div>
+                                        <input ref={fileInputRef} type="file" multiple accept="image/*,video/*" className="hidden" onChange={handleUpload} disabled={loading}/>
+                                    </div>
+                                )}
+
+                                {pendingItems.length > 0 && !detectedBooks.length && (
+                                    <div className="flex flex-col h-full">
+                                        <div className="flex justify-between items-end mb-6">
+                                            <h2 className="text-xl font-bold text-gray-800">מוכנים ({pendingItems.length})</h2>
+                                            <button onClick={() => setPendingItems([])} className="text-red-500 text-sm font-bold bg-red-50 px-3 py-1 rounded-full">נקה הכל</button>
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-3 auto-rows-fr">
+                                            {pendingItems.map(item => (
+                                                <div key={item.id} className="relative aspect-square rounded-2xl overflow-hidden shadow-sm border border-white">
+                                                    <img src={item.preview} className="w-full h-full object-cover"/>
+                                                    {item.type === 'video' && <div className="absolute inset-0 flex items-center justify-center bg-black/20"><Icons.Video className="text-white drop-shadow-lg"/></div>}
+                                                </div>
+                                            ))}
+                                            <div onClick={() => !loading && fileInputRef.current.click()} className="aspect-square rounded-2xl border-2 border-dashed border-gray-300 flex items-center justify-center text-gray-400 cursor-pointer hover:bg-white/50 transition">
+                                                <Icons.Plus s={32}/>
+                                            </div>
+                                        </div>
+                                        <button 
+                                            onClick={startScan} 
+                                            disabled={loading}
+                                            className={`mt-auto w-full text-white py-4 rounded-2xl font-bold shadow-xl flex items-center justify-center gap-2 ${isPremium ? 'bg-gray-900 shadow-gray-200' : 'bg-blue-600'}`}
+                                        >
+                                            <Icons.Sparkles className="text-yellow-400"/>
+                                            התחל סריקה
+                                        </button>
+                                    </div>
+                                )}
+
+                                {detectedBooks.length > 0 && (
+                                    <div className="pb-24">
+                                        <div className="flex justify-between items-center mb-4 sticky top-0 py-2 z-10 bg-inherit backdrop-blur-sm">
+                                            <h2 className="text-xl font-bold text-gray-800">זוהו {detectedBooks.length}</h2>
+                                            <button onClick={() => {setDetectedBooks([]); setPendingItems([])}} className="text-sm font-bold text-gray-400 hover:text-gray-600">ביטול</button>
+                                        </div>
+                                        <div className="space-y-3">
+                                            {detectedBooks.map((b, i) => (
+                                                <div 
+                                                    key={i} 
+                                                    onClick={() => !loading && setSelectedBooks(p => ({...p, [i]: !p[i]}))}
+                                                    className={`p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex gap-4 items-center ${selectedBooks[i] ? 'bg-white border-indigo-500 ring-1 ring-indigo-500 shadow-md' : 'bg-white/60 border-transparent hover:bg-white'}`}
+                                                >
+                                                    <div className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${selectedBooks[i] ? 'bg-indigo-600 text-white' : 'bg-gray-200'}`}>
+                                                        {selectedBooks[i] && <Icons.Check s={14}/>}
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <h3 className="font-bold text-gray-900 leading-tight">{b.title}</h3>
+                                                        <p className="text-xs text-gray-500 mt-1">{b.author}</p>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div className={`fixed left-4 right-4 ${isPremium ? 'bottom-24' : 'bottom-20'}`}>
+                                            <button onClick={saveSelected} disabled={loading} className="w-full bg-green-600 text-white py-4 rounded-2xl font-bold shadow-xl shadow-green-200 active:scale-95 transition-transform">
+                                                שמור {Object.values(selectedBooks).filter(Boolean).length} ספרים
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* 2. LIBRARY SCREEN */}
+                        {activeTab === 'library' && (
+                            <div className="animate-fade-in">
+                                {/* SEARCH BAR ADDED */}
+                                <div className={`mb-4 flex items-center gap-2 ${isPremium ? 'bg-white p-2 rounded-2xl shadow-sm' : 'bg-white border rounded-lg p-1'}`}>
+                                    <div className="flex-1 relative flex items-center">
+                                        <Icons.Search className="text-gray-400 ml-2" s={isPremium ? 20 : 16} />
+                                        <input 
+                                            type="text" 
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            placeholder="חיפוש ספר או מחבר..." 
+                                            className="w-full bg-transparent outline-none text-sm p-1"
+                                        />
+                                        {searchQuery && <button onClick={() => setSearchQuery('')} className="text-gray-400 mr-2"><Icons.Trash s={14}/></button>}
+                                    </div>
+                                    <button 
+                                        onClick={() => setIsFuzzySearch(!isFuzzySearch)} 
+                                        className={`p-2 rounded-lg transition-colors ${isFuzzySearch ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-100 text-gray-400'}`}
+                                        title="חיפוש גמיש (אפשרות לשגיאות כתיב)"
+                                    >
+                                        <Icons.Wand s={18} />
+                                    </button>
+                                </div>
+
+                                <div className="flex gap-2 mb-6 overflow-x-auto pb-2 no-scrollbar">
+                                    {READING_STATUSES.map(s => (
+                                        <button 
+                                            key={s.key} 
+                                            onClick={() => setActiveFilterStatus(s.key)}
+                                            className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border ${activeFilterStatus === s.key ? s.color + ' shadow-sm scale-105' : 'bg-white border-transparent text-gray-400'}`}
+                                        >
+                                            {s.label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                {library.length === 0 ? (
+                                    <div className="flex flex-col items-center justify-center py-20 opacity-50">
+                                        <Icons.Book s={48} className="text-gray-300 mb-4"/>
+                                        <p className="text-gray-400 font-medium">הספרייה ריקה</p>
+                                    </div>
+                                ) : (
+                                    <div className={isPremium ? "grid grid-cols-2 gap-4" : "space-y-3"}>
+                                        {library.filter(book => {
+                                            const textTitle = (book.title || "").toLowerCase();
+                                            const textAuthor = (book.author || "").toLowerCase();
+                                            const query = searchQuery.toLowerCase();
+                                            const matchesStatus = activeFilterStatus === 'All' || book.status === activeFilterStatus;
+                                            
+                                            let matchesSearch = textTitle.includes(query) || textAuthor.includes(query);
+                                            
+                                            // Enhanced Fuzzy Search Logic (2-3 chars tolerance)
+                                            if (!matchesSearch && isFuzzySearch && query.length > 1) {
+                                                const distTitle = getLevenshteinDistance(textTitle, query);
+                                                const distAuthor = getLevenshteinDistance(textAuthor, query);
+                                                const maxLenTitle = Math.max(textTitle.length, query.length);
+                                                
+                                                // Allow 2 errors generally, or 25% for longer words
+                                                const tolerance = Math.max(2, maxLenTitle * 0.25);
+                                                
+                                                if (distTitle <= tolerance || distAuthor <= tolerance) {
+                                                    matchesSearch = true;
+                                                }
+                                            }
+                                            
+                                            return matchesSearch && matchesStatus;
+                                        }).map(book => (
+                                            isPremium ? (
+                                                // PREMIUM CARD (Grid)
+                                                <div key={book.id} className="bg-white rounded-2xl p-2 shadow-sm border border-gray-100 flex flex-col group relative overflow-hidden">
+                                                    <div className="aspect-[2/3] w-full rounded-xl overflow-hidden mb-3 relative shadow-inner">
+                                                        <BookCover title={book.title} />
+                                                        <div className="absolute top-2 right-2 bg-white/90 backdrop-blur rounded-full px-2 py-0.5 text-[10px] font-bold text-gray-600 shadow-sm border border-white/50">
+                                                            {READING_STATUSES.find(s=>s.key===(book.status||'Read'))?.label}
+                                                        </div>
+                                                    </div>
+                                                    <div className="px-1 flex-1">
+                                                        <h3 className="font-bold text-gray-900 text-sm leading-tight line-clamp-2 mb-1">{book.title}</h3>
+                                                        <p className="text-[10px] text-gray-500 font-medium line-clamp-1">{book.author}</p>
+                                                    </div>
+                                                    <div className="mt-3 flex justify-between items-center px-1">
+                                                        <select 
+                                                            value={book.status || 'Read'} 
+                                                            onChange={(e) => updateStatus(book.id, e.target.value)}
+                                                            className="text-[10px] bg-gray-50 rounded-lg px-2 py-1 outline-none text-gray-600 font-medium"
+                                                        >
+                                                            <option value="Reading">קורא</option>
+                                                            <option value="Read">קראתי</option>
+                                                            <option value="Wishlist">משאלות</option>
+                                                        </select>
+                                                        <button onClick={() => {if(confirm('למחוק?')) removeBook(book.id)}} className="text-gray-300 hover:text-red-500 transition-colors"><Icons.Trash s={16}/></button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                // CLASSIC CARD (List)
+                                                <div key={book.id} className="bg-white p-4 rounded-xl border border-gray-200 flex justify-between items-center">
+                                                    <div className="flex-1">
+                                                        <div className="font-bold text-gray-900 text-base">{book.title}</div>
+                                                        <div className="text-sm text-gray-500">{book.author}</div>
+                                                        <div className="flex gap-2 mt-2">
+                                                            <span className={`text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-600`}>
+                                                                {READING_STATUSES.find(s=>s.key===(book.status||'Read'))?.label}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex flex-col gap-2">
+                                                        <select 
+                                                            value={book.status || 'Read'} 
+                                                            onChange={(e) => updateStatus(book.id, e.target.value)}
+                                                            className="text-xs border rounded p-1"
+                                                        >
+                                                            <option value="Reading">קורא</option>
+                                                            <option value="Read">קראתי</option>
+                                                            <option value="Wishlist">משאלות</option>
+                                                        </select>
+                                                        <button onClick={() => {if(confirm('למחוק?')) removeBook(book.id)}} className="text-red-400 hover:text-red-600 self-end"><Icons.Trash s={16}/></button>
+                                                    </div>
+                                                </div>
+                                            )
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* 3. RECOMMENDATIONS SCREEN */}
+                        {activeTab === 'recommendations' && (
+                            <div className="animate-fade-in space-y-6">
+                                <div className="bg-gradient-to-r from-violet-600 to-indigo-600 text-white p-6 rounded-3xl shadow-lg relative overflow-hidden">
+                                    <div className="absolute -right-10 -top-10 w-40 h-40 bg-white/10 rounded-full blur-3xl"></div>
+                                    <h2 className="font-bold text-lg flex items-center gap-2 relative z-10"><Icons.Sparkles className="text-yellow-300"/> הניתוח הספרותי שלך</h2>
+                                    <p className="text-sm text-indigo-100 mt-2 leading-relaxed relative z-10 opacity-90">{insights || "הוסף ספרים וקבל ניתוח מעמיק על הטעם שלך..."}</p>
+                                </div>
+
+                                <div className="bg-white p-2 rounded-2xl shadow-sm border border-gray-100 flex gap-2">
+                                    <input 
+                                        value={userPreference} 
+                                        onChange={e => setUserPreference(e.target.value)} 
+                                        placeholder="מה מתחשק לך לקרוא?" 
+                                        className="flex-1 bg-transparent p-3 text-sm outline-none font-medium text-gray-700 placeholder-gray-400"
+                                        disabled={loading}
+                                    />
+                                    <button 
+                                        onClick={getRecs} 
+                                        disabled={loading}
+                                        className="bg-gray-900 text-white p-3 rounded-xl hover:bg-black transition-colors disabled:opacity-50"
+                                    >
+                                        {loading ? <Icons.Loader s={20}/> : <Icons.Sparkles s={20}/>}
+                                    </button>
+                                </div>
+
+                                <div className="space-y-4">
+                                    {recommendations.map((rec, i) => (
+                                        <div key={i} className="bg-white p-5 rounded-3xl border border-gray-50 shadow-sm hover:shadow-md transition-shadow">
+                                            <div className="flex justify-between items-start mb-2">
+                                                <div>
+                                                    <h3 className="font-bold text-gray-900">{rec.title}</h3>
+                                                    <p className="text-xs font-bold text-indigo-500 mt-0.5">{rec.author}</p>
+                                                </div>
+                                                <div className="bg-indigo-50 text-indigo-600 text-[10px] font-bold px-2 py-1 rounded-full">מומלץ</div>
+                                            </div>
+                                            <p className="text-xs text-gray-500 leading-relaxed bg-gray-50 p-3 rounded-xl mb-4">{rec.reason}</p>
+                                            <div className="flex gap-2">
+                                                <button onClick={() => {
+                                                    const isDup = library.some(b => b.title.trim().toLowerCase() === rec.title.trim().toLowerCase());
+                                                    if(isDup) { alert("הספר כבר קיים בספרייה שלך!"); return; }
+                                                    addBook({title: rec.title, author: rec.author, status: 'Wishlist', tags: []});
+                                                    alert("נוסף לרשימת המשאלות");
+                                                }} className="flex-1 bg-rose-50 text-rose-600 py-3 rounded-xl text-xs font-bold hover:bg-rose-100 transition-colors">לרשימת משאלות</button>
+                                                <a href={`https://www.google.com/search?q=קניית ספר ${rec.title} ${rec.author}`} target="_blank" className="flex-1 bg-emerald-50 text-emerald-600 py-3 rounded-xl text-xs font-bold hover:bg-emerald-100 transition-colors flex items-center justify-center">קנה עכשיו</a>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    {/* BOTTOM NAV */}
+                    <div className={bottomNavClass}>
+                        <NavButton active={activeTab === 'scan'} onClick={() => !loading && setActiveTab('scan')} icon={Icons.Camera} label="סריקה" isPremium={isPremium} />
+                        <NavButton active={activeTab === 'library'} onClick={() => setActiveTab('library')} icon={Icons.Book} label="ספרייה" isPremium={isPremium} />
+                        <NavButton active={activeTab === 'recommendations'} onClick={() => setActiveTab('recommendations')} icon={Icons.Sparkles} label="המלצות" isPremium={isPremium} />
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [user, setUser] = useState(null);
+            const [loading, setLoading] = useState(true);
+            useEffect(() => { const u = onAuthStateChanged(auth, (c) => { setUser(c); setLoading(false); }); return () => u(); }, []);
+            if (loading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Icons.Loader className="text-indigo-600 h-10 w-10"/></div>;
+            return user ? <SmartBookshelf user={user} /> : <AuthScreen />;
+        };
+
+        createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
